@@ -266,7 +266,7 @@ class BotTemplate:
             
             cycle += 1
             
-            self.countdown(86400)
+            self.countdown(8100)
 
 if __name__ == "__main__":
     bot = BotTemplate()
