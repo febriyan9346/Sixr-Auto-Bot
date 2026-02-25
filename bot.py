@@ -147,7 +147,7 @@ class BotTemplate:
                     "origin": "https://powerplay.sixrcricket.com",
                     "referer": "https://powerplay.sixrcricket.com/",
                     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
-                    "x-timezone": "America/Los_Angeles"
+                    "x-timezone": "Asia/Jakarta"
                 }
                 
                 try:
@@ -158,12 +158,12 @@ class BotTemplate:
                         time_str = self.get_wib_time()
                         print(f"[{time_str}] {Fore.GREEN}[SUCCESS] Login successful!{Style.RESET_ALL}")
                     else:
-                        self.log("Login failed", "ERROR")
+                        self.log(f"Login failed: HTTP {res_acc.status_code}", "ERROR")
                         if i < total_accounts - 1:
                             print(f"{Fore.WHITE}............................................................{Style.RESET_ALL}")
                         continue
-                except Exception:
-                    self.log("Login error", "ERROR")
+                except Exception as e:
+                    self.log(f"Login error: {str(e)}", "ERROR")
                     if i < total_accounts - 1:
                         print(f"{Fore.WHITE}............................................................{Style.RESET_ALL}")
                     continue
@@ -174,29 +174,31 @@ class BotTemplate:
                 try:
                     h_post = headers.copy()
                     h_post["content-length"] = "0"
-                    res_ci = requests.post("https://api-othvhg.sixrcricket.com/api/checkin/perform", headers=h_post, proxies=proxy_dict, timeout=15)
+                    res_ci = requests.post("https://api-othvhg.sixrcricket.com/api/checkin/perform", headers=h_post, data="", proxies=proxy_dict, timeout=15)
                     if res_ci.status_code == 200 and res_ci.json().get('success'):
                         pts = res_ci.json().get('checkIn', {}).get('pointsEarned', 0)
                         time_str = self.get_wib_time()
                         print(f"[{time_str}] {Fore.GREEN}[SUCCESS] Check-in Success! Reward: +{pts} Points{Style.RESET_ALL}")
                     else:
-                        self.log("Check-in already claimed", "WARNING")
-                except Exception:
-                    self.log("Check-in error", "ERROR")
+                        err_msg = res_ci.json().get('message', 'Already claimed') if 'application/json' in res_ci.headers.get('Content-Type', '') else 'Already claimed'
+                        self.log(f"Check-in failed: {err_msg}", "WARNING")
+                except Exception as e:
+                    self.log(f"Check-in error: {str(e)}", "ERROR")
                     
                 self.random_delay()
                 
                 self.log("Processing Task: Daily Spin", "INFO")
                 try:
-                    res_sp = requests.post("https://api-othvhg.sixrcricket.com/api/spin", headers=h_post, proxies=proxy_dict, timeout=15)
+                    res_sp = requests.post("https://api-othvhg.sixrcricket.com/api/spin", headers=h_post, data="", proxies=proxy_dict, timeout=15)
                     if res_sp.status_code in [200, 201] and res_sp.json().get('success'):
                         s_pts = res_sp.json().get('result', {}).get('points', 0)
                         time_str = self.get_wib_time()
                         print(f"[{time_str}] {Fore.GREEN}[SUCCESS] Spin Success! Reward: +{s_pts} Points{Style.RESET_ALL}")
                     else:
-                        self.log("Spin already claimed", "WARNING")
-                except Exception:
-                    self.log("Spin error", "ERROR")
+                        err_msg = res_sp.json().get('message', 'Already claimed') if 'application/json' in res_sp.headers.get('Content-Type', '') else 'Already claimed'
+                        self.log(f"Spin failed: {err_msg}", "WARNING")
+                except Exception as e:
+                    self.log(f"Spin error: {str(e)}", "ERROR")
                     
                 self.random_delay()
                 
@@ -237,8 +239,8 @@ class BotTemplate:
                                 
                         if b_count == 0:
                             self.log("No new matches available to bet", "WARNING")
-                except Exception:
-                    self.log("Betting error", "ERROR")
+                except Exception as e:
+                    self.log(f"Betting error: {str(e)}", "ERROR")
                 
                 self.random_delay()
                 
@@ -266,7 +268,7 @@ class BotTemplate:
             
             cycle += 1
             
-            self.countdown(8100)
+            self.countdown(86400)
 
 if __name__ == "__main__":
     bot = BotTemplate()
