@@ -56,8 +56,8 @@ class BotTemplate:
         
         print(f"[{time_str}] {color}{symbol} {message}{Style.RESET_ALL}")
     
-    def random_delay(self):
-        delay = random.randint(2, 5)
+    def random_delay(self, min_sec=2, max_sec=5):
+        delay = random.randint(min_sec, max_sec)
         self.log(f"Delay {delay} seconds...", "INFO")
         time.sleep(delay)
     
@@ -170,15 +170,15 @@ class BotTemplate:
                 
                 self.random_delay()
                 
+                h_post = headers.copy()
+                h_post["content-length"] = "0"
+                
                 self.log("Processing Task: Daily Check-in", "INFO")
                 try:
-                    h_post = headers.copy()
-                    h_post["content-length"] = "0"
                     res_ci = requests.post("https://api-othvhg.sixrcricket.com/api/checkin/perform", headers=h_post, data="", proxies=proxy_dict, timeout=15)
                     if res_ci.status_code == 200 and res_ci.json().get('success'):
                         pts = res_ci.json().get('checkIn', {}).get('pointsEarned', 0)
-                        time_str = self.get_wib_time()
-                        print(f"[{time_str}] {Fore.GREEN}[SUCCESS] Check-in Success! Reward: +{pts} Points{Style.RESET_ALL}")
+                        self.log(f"Check-in Success! Reward: +{pts} Points", "SUCCESS")
                     else:
                         err_msg = res_ci.json().get('message', 'Already claimed') if 'application/json' in res_ci.headers.get('Content-Type', '') else 'Already claimed'
                         self.log(f"Check-in failed: {err_msg}", "WARNING")
@@ -192,13 +192,65 @@ class BotTemplate:
                     res_sp = requests.post("https://api-othvhg.sixrcricket.com/api/spin", headers=h_post, data="", proxies=proxy_dict, timeout=15)
                     if res_sp.status_code in [200, 201] and res_sp.json().get('success'):
                         s_pts = res_sp.json().get('result', {}).get('points', 0)
-                        time_str = self.get_wib_time()
-                        print(f"[{time_str}] {Fore.GREEN}[SUCCESS] Spin Success! Reward: +{s_pts} Points{Style.RESET_ALL}")
+                        self.log(f"Spin Success! Reward: +{s_pts} Points", "SUCCESS")
                     else:
                         err_msg = res_sp.json().get('message', 'Already claimed') if 'application/json' in res_sp.headers.get('Content-Type', '') else 'Already claimed'
                         self.log(f"Spin failed: {err_msg}", "WARNING")
                 except Exception as e:
                     self.log(f"Spin error: {str(e)}", "ERROR")
+                    
+                self.random_delay()
+
+                self.log("Processing Task: Social Tasks", "INFO")
+                try:
+                    res_tasks = requests.get("https://api-othvhg.sixrcricket.com/api/tasks", headers=headers, proxies=proxy_dict, timeout=15)
+                    if res_tasks.status_code == 200:
+                        tasks = res_tasks.json().get('tasks', [])
+                        available_tasks = [t for t in tasks if not t.get('isCompleted')]
+                        
+                        if not available_tasks:
+                            self.log("No new social tasks available", "INFO")
+                        
+                        for task in available_tasks:
+                            t_id = task.get('_id')
+                            t_title = task.get('title', 'Unknown Task')
+                            t_pts = task.get('points', 0)
+                            
+                            if task.get('canStart'):
+                                self.log(f"Starting task: {t_title} ({t_pts} pts)", "INFO")
+                                res_start = requests.post(f"https://api-othvhg.sixrcricket.com/api/tasks/{t_id}/start", headers=h_post, data="", proxies=proxy_dict, timeout=15)
+                                
+                                if res_start.status_code in [200, 201] and res_start.json().get('success'):
+                                    delay_ms = res_start.json().get('completion', {}).get('delayMs')
+                                    if delay_ms is None:
+                                        delay_ms = 7000
+                                    wait_time = (delay_ms / 1000) + random.randint(1, 3)
+                                    self.log(f"Waiting {wait_time:.1f}s for task verification...", "INFO")
+                                    time.sleep(wait_time)
+                                    
+                                    res_verify = requests.post(f"https://api-othvhg.sixrcricket.com/api/tasks/{t_id}/verify", headers=h_post, data="", proxies=proxy_dict, timeout=15)
+                                    if res_verify.status_code in [200, 201] and res_verify.json().get('success'):
+                                        earned = res_verify.json().get('pointsEarned', t_pts)
+                                        self.log(f"Task Verified! Reward: +{earned} Points", "SUCCESS")
+                                    else:
+                                        self.log(f"Task verification failed for: {t_title}", "WARNING")
+                                else:
+                                    self.log(f"Failed to start task: {t_title}", "WARNING")
+                                    
+                                time.sleep(random.randint(2, 4))
+                                
+                            elif task.get('isVerifying') or task.get('status') == 'verifying':
+                                self.log(f"Task {t_title} is already verifying. Attempting claim...", "INFO")
+                                res_verify = requests.post(f"https://api-othvhg.sixrcricket.com/api/tasks/{t_id}/verify", headers=h_post, data="", proxies=proxy_dict, timeout=15)
+                                if res_verify.status_code in [200, 201] and res_verify.json().get('success'):
+                                    earned = res_verify.json().get('pointsEarned', t_pts)
+                                    self.log(f"Task Verified! Reward: +{earned} Points", "SUCCESS")
+                                else:
+                                    self.log(f"Task not ready to verify: {t_title}", "WARNING")
+                                    
+                                time.sleep(random.randint(2, 4))
+                except Exception as e:
+                    self.log(f"Social Tasks error: {str(e)}", "ERROR")
                     
                 self.random_delay()
                 
